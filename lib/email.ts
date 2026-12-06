@@ -37,9 +37,9 @@ function escapeHtml(s: string): string {
 }
 
 export async function canSendEmail(): Promise<boolean> {
-  const log = await getEmailLog();
-  if (log.length === 0) return true;
-  const last = log[0];
+  // tylko udane wysyłki: nieudana nie może blokować ponowienia w następnym cyklu
+  const last = (await getEmailLog()).find((e) => e.success);
+  if (!last) return true;
   const diff = Date.now() - new Date(last.timestamp).getTime();
   return diff > RATE_LIMIT_MS;
 }

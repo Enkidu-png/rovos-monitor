@@ -47,3 +47,9 @@ describe("normalizer-hasher F1-02", () => {
     expect(normalizeContent('<main>a<style>x</style>b</main>')).toBe("ab");
   });
 });
+
+describe("normalizeContent: brak selektora", () => {
+  it("zwraca pusty string zamiast body (brak fałszywych alarmów)", () => {
+    expect(normalizeContent("<html><body><p>Inna strona</p></body></html>", "#discover-archive")).toBe("");
+  });
+});

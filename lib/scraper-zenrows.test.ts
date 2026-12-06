@@ -1,6 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+// fixture używają <main>; produkcyjny selektor testuje lib/normalizer.test.ts
+vi.mock("./config", async (orig) => {
+  const m = await orig<typeof import("./config")>();
+  return { ...m, loadConfig: () => ({ ...m.loadConfig(), selector: "main" }) };
+});
+
+
 describe("scraper-zenrows F6-05", () => {
   const originalFetch = global.fetch;
 

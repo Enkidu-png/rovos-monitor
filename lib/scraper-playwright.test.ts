@@ -1,6 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+// fixture używają <main>; produkcyjny selektor testuje lib/normalizer.test.ts
+vi.mock("./config", async (orig) => {
+  const m = await orig<typeof import("./config")>();
+  return { ...m, loadConfig: () => ({ ...m.loadConfig(), selector: "main" }) };
+});
+
+
 vi.mock("@sparticuz/chromium", () => ({
   default: {
     args: ["--no-sandbox"],

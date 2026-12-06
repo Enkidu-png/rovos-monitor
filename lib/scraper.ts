@@ -60,7 +60,11 @@ export async function scrapeSpecials(
 
   // 1) ZenRows primary if key present
   if (hasZenRows()) {
-    const zr = await scrapeViaZenRows(target, selector);
+    let zr = await scrapeViaZenRows(target, selector);
+    if (!zr.content || zr.error || isCloudflareChallenge(zr.content)) {
+      console.error("zenrows-retry", zr.error ?? "empty-or-challenge", zr.durationMs);
+      zr = await scrapeViaZenRows(target, selector);
+    }
     if (zr.content && !isCloudflareChallenge(zr.content) && !zr.error) {
       return zr;
     }

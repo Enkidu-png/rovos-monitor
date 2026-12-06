@@ -116,3 +116,46 @@ describe("checkCycle F1-01", () => {
     expect(entry.snippet?.length).toBe(500);
   });
 });
+
+describe("checkCycle: gwarancja maila", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedCanSend.mockResolvedValue(true);
+  });
+
+  it("mail padł -> hash NIE zapisany, entry z błędem (następny cykl ponowi)", async () => {
+    mockedScrape.mockResolvedValue({ content: "promo B", durationMs: 10, usedFallback: false });
+    mockedGetLastHash.mockResolvedValue(hashContent("promo A"));
+    mockedSend.mockResolvedValue({ success: false, error: "smtp down" });
+
+    const res = await checkCycle();
+
+    expect(res.changed).toBe(true);
+    expect(res.error).toContain("email-not-sent");
+    const patch = mockedPushHistory.mock.calls[0][0];
+    expect(patch.hash).toBeUndefined();
+    expect(patch.content).toBeUndefined();
+    expect(patch.entry.error).toContain("smtp down");
+  });
+
+  it("rate-limited -> hash NIE zapisany", async () => {
+    mockedScrape.mockResolvedValue({ content: "promo B", durationMs: 10, usedFallback: false });
+    mockedGetLastHash.mockResolvedValue(hashContent("promo A"));
+    mockedCanSend.mockResolvedValue(false);
+
+    await checkCycle();
+
+    expect(mockedSend).not.toHaveBeenCalled();
+    expect(mockedPushHistory.mock.calls[0][0].hash).toBeUndefined();
+  });
+
+  it("mail wyszedł -> hash zapisany", async () => {
+    mockedScrape.mockResolvedValue({ content: "promo B", durationMs: 10, usedFallback: false });
+    mockedGetLastHash.mockResolvedValue(hashContent("promo A"));
+    mockedSend.mockResolvedValue({ success: true, messageId: "x" });
+
+    await checkCycle();
+
+    expect(mockedPushHistory.mock.calls[0][0].hash).toBe(hashContent("promo B"));
+  });
+});

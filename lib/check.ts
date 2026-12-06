@@ -39,30 +39,36 @@ export async function checkCycle(): Promise<CheckResult> {
   const hash = hashContent(result.content);
   const lastHash = await getLastHash();
   const changed = lastHash !== null && hash !== lastHash;
+
+  // Mail przed zapisem hasha: gdy wysyłka padnie, stary hash zostaje
+  // i następny cykl wykryje tę samą zmianę jeszcze raz (ponowienie).
+  let mailError: string | undefined;
+  if (changed) {
+    const sent = (await canSendEmail())
+      ? await sendChangeNotification({
+          to: cfg.recipient,
+          url: cfg.url,
+          snippet: result.content.slice(0, 500),
+          hash,
+        })
+      : { success: false, error: "rate-limited" };
+    if (!sent.success) mailError = `email-not-sent: ${sent.error ?? "unknown"}`.slice(0, 500);
+  }
+
   const now = new Date().toISOString();
   const durationMs = result.durationMs ?? Date.now() - t0;
-
   await applyCheckUpdate({
     lastCheck: now,
-    content: result.content,
-    hash,
+    ...(mailError ? {} : { content: result.content, hash }),
     entry: {
       timestamp: now,
       hash,
       changed,
       durationMs,
       snippet: result.content.slice(0, 500),
+      ...(mailError ? { error: mailError } : {}),
     },
   });
 
-  if (changed && (await canSendEmail())) {
-    await sendChangeNotification({
-      to: cfg.recipient,
-      url: cfg.url,
-      snippet: result.content.slice(0, 500),
-      hash,
-    });
-  }
-
-  return { changed, hash, durationMs, usedFallback: result.usedFallback };
+  return { changed, hash, durationMs, usedFallback: result.usedFallback, error: mailError };
 }
