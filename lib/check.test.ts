@@ -149,13 +149,17 @@ describe("checkCycle: gwarancja maila", () => {
     expect(mockedPushHistory.mock.calls[0][0].hash).toBeUndefined();
   });
 
-  it("mail wyszedł -> hash zapisany", async () => {
+  it("mail wyszedł -> hash i log maila w jednym zapisie", async () => {
     mockedScrape.mockResolvedValue({ content: "promo B", durationMs: 10, usedFallback: false });
     mockedGetLastHash.mockResolvedValue(hashContent("promo A"));
-    mockedSend.mockResolvedValue({ success: true, messageId: "x" });
+    const logEntry = { timestamp: new Date().toISOString(), to: "js@architekton.gda.pl", subject: "s", success: true };
+    mockedSend.mockResolvedValue({ success: true, messageId: "x", logEntry });
 
     await checkCycle();
 
+    expect(mockedSend).toHaveBeenCalledWith(expect.objectContaining({ log: false }));
+    expect(mockedPushHistory).toHaveBeenCalledTimes(1);
     expect(mockedPushHistory.mock.calls[0][0].hash).toBe(hashContent("promo B"));
+    expect(mockedPushHistory.mock.calls[0][0].emailEntry).toEqual(logEntry);
   });
 });

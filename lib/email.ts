@@ -1,4 +1,5 @@
 import { getEmailLog, pushEmailLog } from "./storage";
+import type { EmailLogEntry } from "./schemas";
 
 const RATE_LIMIT_MS = 60 * 60 * 1000;
 
@@ -50,7 +51,13 @@ export async function sendChangeNotification(opts: {
   snippet: string;
   hash: string;
   dashboardUrl?: string;
-}): Promise<{ success: boolean; messageId?: string; error?: string }> {
+  /** false: nie zapisuj logu, wołający dołoży logEntry do własnego jedynego zapisu cyklu */
+  log?: boolean;
+}): Promise<{ success: boolean; messageId?: string; error?: string; logEntry?: EmailLogEntry }> {
+  const done = async (entry: EmailLogEntry, res: { success: boolean; messageId?: string; error?: string }) => {
+    if (opts.log !== false) await pushEmailLog(entry);
+    return { ...res, logEntry: entry };
+  };
   const canSend = await canSendEmail();
   if (!canSend) return { success: false, error: "rate-limited" };
 
@@ -60,18 +67,14 @@ export async function sendChangeNotification(opts: {
 
   // In test, return mock without real SMTP
   if (process.env.NODE_ENV === "test") {
-    const entry = { timestamp: new Date().toISOString(), to: opts.to, subject, success: true as const };
-    await pushEmailLog(entry);
-    return { success: true, messageId: "mock" };
+    return done({ timestamp: new Date().toISOString(), to: opts.to, subject, success: true }, { success: true, messageId: "mock" });
   }
 
   const user = process.env.GMAIL_USER;
   const pass = process.env.GMAIL_APP_PASSWORD;
   if (!user || !pass) {
     // mock in dev without creds - still log
-    const entry = { timestamp: new Date().toISOString(), to: opts.to, subject, success: true as const };
-    await pushEmailLog(entry);
-    return { success: true, messageId: "mock-dev-no-creds" };
+    return done({ timestamp: new Date().toISOString(), to: opts.to, subject, success: true }, { success: true, messageId: "mock-dev-no-creds" });
   }
 
   const nodemailer = await import("nodemailer");
@@ -87,11 +90,9 @@ export async function sendChangeNotification(opts: {
       text,
       html,
     });
-    await pushEmailLog({ timestamp: new Date().toISOString(), to: opts.to, subject, success: true });
-    return { success: true, messageId: info.messageId };
+    return done({ timestamp: new Date().toISOString(), to: opts.to, subject, success: true }, { success: true, messageId: info.messageId });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    await pushEmailLog({ timestamp: new Date().toISOString(), to: opts.to, subject, success: false });
-    return { success: false, error: msg };
+    return done({ timestamp: new Date().toISOString(), to: opts.to, subject, success: false }, { success: false, error: msg });
   }
 }

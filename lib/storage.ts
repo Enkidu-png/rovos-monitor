@@ -101,6 +101,8 @@ async function writeBlobStore(store: Store): Promise<void> {
     access: "public",
     allowOverwrite: true,
     addRandomSuffix: false,
+    // domyślnie miesiąc: CDN oddawał stary stan mimo ?v= (minimum Vercel Blob = 60 s)
+    cacheControlMaxAge: 60,
   } as never);
 }
 
@@ -257,6 +259,7 @@ export async function applyCheckUpdate(patch: {
   entry: HistoryEntry;
   content?: string;
   hash?: string;
+  emailEntry?: EmailLogEntry;
 }): Promise<void> {
   const parsed = HistoryEntrySchema.safeParse(patch.entry);
   if (!parsed.success) throw new Error(`Invalid history entry: ${parsed.error.message}`);
@@ -265,6 +268,7 @@ export async function applyCheckUpdate(patch: {
     if (patch.content !== undefined) s.lastContent = patch.content;
     if (patch.hash !== undefined) s.lastHash = patch.hash;
     s.history = [parsed.data, ...s.history].slice(0, 100);
+    if (patch.emailEntry) s.emailLog = [patch.emailEntry, ...s.emailLog].slice(0, 50);
   };
   if (hasBlob()) {
     const s = await readBlobStore();

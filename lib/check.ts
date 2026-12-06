@@ -3,6 +3,7 @@ import { hashContent } from "./hasher";
 import { getLastHash, applyCheckUpdate } from "./storage";
 import { canSendEmail, sendChangeNotification } from "./email";
 import { loadConfig } from "./config";
+import type { EmailLogEntry } from "./schemas";
 
 export type CheckResult = {
   changed: boolean;
@@ -43,6 +44,7 @@ export async function checkCycle(): Promise<CheckResult> {
   // Mail przed zapisem hasha: gdy wysyłka padnie, stary hash zostaje
   // i następny cykl wykryje tę samą zmianę jeszcze raz (ponowienie).
   let mailError: string | undefined;
+  let emailEntry: EmailLogEntry | undefined;
   if (changed) {
     const sent = (await canSendEmail())
       ? await sendChangeNotification({
@@ -50,8 +52,10 @@ export async function checkCycle(): Promise<CheckResult> {
           url: cfg.url,
           snippet: result.content.slice(0, 500),
           hash,
+          log: false,
         })
-      : { success: false, error: "rate-limited" };
+      : { success: false, error: "rate-limited" as string };
+    emailEntry = "logEntry" in sent ? sent.logEntry : undefined;
     if (!sent.success) mailError = `email-not-sent: ${sent.error ?? "unknown"}`.slice(0, 500);
   }
 
@@ -59,6 +63,7 @@ export async function checkCycle(): Promise<CheckResult> {
   const durationMs = result.durationMs ?? Date.now() - t0;
   await applyCheckUpdate({
     lastCheck: now,
+    emailEntry,
     ...(mailError ? {} : { content: result.content, hash }),
     entry: {
       timestamp: now,
